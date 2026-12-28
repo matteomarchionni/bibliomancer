@@ -3,6 +3,7 @@
 | Symptom | Cause / fix |
 |---|---|
 | "LM Studio off" in the sidebar | Normal: *Update now* starts it, and so do Browse, Folders and Research when they need to search by meaning. If that fails, open LM Studio once by hand. **Check setup** (Options → Maintenance) tells you what is missing. |
+| "LM Studio does not answer its lms command" | LM Studio's app and its `lms` command are different versions (an update that did not finish). Stop any running job, quit LM Studio completely (also from the system tray), open it again and install the update it offers. |
 | Every paper fails with HTTP 400 | The model was loaded with too small a context (by hand, or by another app). *Update now* reloads it correctly — do not load it from LM Studio yourself. The log says `model loaded with a N-token context`. |
 | One paper keeps failing | After 3 attempts it is given up (the *Given up* tile; *Browse → Failed / given up only* shows why). Tick *Retry failed papers* to try again. Very long, formula-heavy papers are read shortened automatically. |
 | A run stopped in the middle | Nothing is lost: every paper is saved as it completes. Press *Update now* again. (Overnight Windows Update restarts do this.) |

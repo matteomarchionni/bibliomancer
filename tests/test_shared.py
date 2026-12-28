@@ -11,6 +11,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -177,3 +178,38 @@ def test_run_lms_drops_spinner_frames(monkeypatch):
     assert lm.run_lms("lms", ["load", "m"], "load m", out=lines.append) == 0
     assert lines == ["=== load m ===", "  Loading qwen/qwen3.5-9b 100%", "  (7.71 GiB)"]
     "".join(lines).encode("cp1252")                  # printable on any Windows console
+
+
+def test_lms_that_never_answers_stops_the_run(monkeypatch, tmp_path):
+    """An `lms` newer than the running LM Studio waits forever: a run once sat for
+    hours on "unload any loaded model". Real child process, short limit."""
+    import subprocess
+    lm = importlib.import_module(f"{PKG}._shared.lmstudio")
+    paths = importlib.import_module(f"{PKG}._shared.paths")
+    sleeper = [sys.executable, "-c", "import time; time.sleep(30)"]
+    monkeypatch.setattr(lm, "run_quiet",
+                        lambda argv, timeout=None, console=False: paths.run_quiet(sleeper, timeout=0.3))
+    lines = []
+    assert lm.run_lms("lms", ["unload", "--all"], "unload", out=lines.append) == lm.TIMED_OUT
+    assert "no answer" in lines[-1]
+
+    lms = tmp_path / "lms.exe"
+    lms.write_text("")
+    lines.clear()
+    with pytest.raises(SystemExit) as stop:
+        lm.setup(str(lms), "m", 4096, out=lines.append)
+    assert stop.value.code == 3 and lm.NO_ANSWER in lines[-1]
+
+    # lists the models, then hangs on unload: stops too, and never tries to load
+    def only_unload_hangs(argv, timeout=None, console=False):
+        if argv[1] == "unload":
+            raise subprocess.TimeoutExpired(argv, timeout)
+        assert argv[1] != "load"
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    monkeypatch.setattr(lm, "run_quiet", only_unload_hangs)
+    monkeypatch.setattr(lm, "installed_models", lambda lms, kind="llm": [
+        {"modelKey": "m", "type": "llm", "vision": True, "maxContextLength": 9999}])
+    monkeypatch.setattr(lm, "loaded_models", lambda lms: [])
+    with pytest.raises(SystemExit) as stop:
+        lm.setup(str(lms), "m", 4096, out=lines.append)
+    assert stop.value.code == 3
